@@ -17,7 +17,7 @@ button{font:500 15px Outfit,sans-serif;cursor:pointer;border:0;color:var(--ink);
 .o{background:none;animation:in .8s both,bob 4s ease-in-out infinite alternate}
 .o:nth-child(even){translate:0 30px}
 .o svg{display:block;width:108px;height:108px;margin:0 auto 4px;stroke:#2b2147;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 8px 14px #0008)}
-#page{animation:open .7s both}
+#page{animation:open .7s backwards}
 .p,details,.m{background:var(--card);border-radius:28px 6px;padding:18px;margin:14px 0;animation:in .6s both}
 .a{background:var(--accent);color:var(--bg);border-radius:30px;padding:12px 24px;margin:8px}
 input,textarea{width:100%;font:inherit;color:inherit;background:#ffffff14;border:1px solid var(--accent);border-radius:14px;padding:11px;margin:5px 0}
@@ -28,7 +28,7 @@ summary{font:400 21px Gloock,serif;cursor:pointer}
 .s{position:fixed;pointer-events:none;z-index:9;animation:pop .9s ease-out forwards}
 @keyframes in{from{opacity:0;transform:translateY(40px) scale(.7)}}
 @keyframes bob{to{transform:translateY(-12px)}}
-@keyframes open{from{clip-path:circle(0 at var(--x) var(--y))}to{clip-path:circle(150% at var(--x) var(--y))}}
+@keyframes open{from{clip-path:circle(0 at var(--x) var(--y))}to{clip-path:circle(200vmax at var(--x) var(--y))}}
 @keyframes fall{from{top:-60px}to{top:340px}}
 @keyframes pop{to{transform:translate(var(--dx),var(--dy)) scale(2);opacity:0}}
 [hidden]{display:none!important}
