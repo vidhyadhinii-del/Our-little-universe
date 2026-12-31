@@ -84,14 +84,13 @@ h1{margin-top:44px}
 <div id="home"><h1 id="title">Dhiniiii &amp; Vidh</h1><button id="cloud-connect" type="button">☁ Connect our shared space</button><p id="cloud-status" role="status">Your memories stay on this device until you connect Drive.</p><div id="menu"></div></div>
 <div id="page" hidden><button class="a" id="back">Back to our universe</button><div class="p"><h2 id="h"></h2><div id="body"></div></div></div>
 </main>
-<script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 const $=i=>document.getElementById(i);
 // Google Drive shared-space connection. Only the public OAuth Client ID belongs here.
 const GOOGLE_CLIENT_ID='791823715066-jtb0epc909a3rq1khdn8tokdrr6hsip5.apps.googleusercontent.com';
 const DRIVE_FILE_NAME='OurLittleUniverseData.json';
 const DRIVE_KEYS=['dreams','memories','picks','reasons','posts'];
-let driveToken=null,driveFileId=null,driveReady=false,driveSaving=false,driveTimer=null,tokenClient=null;
+let driveToken=null,driveFileId=null,driveReady=false,driveSaving=false,driveTimer=null;
 const memoryData={};
 const cloudStatus=m=>{const n=$('cloud-status');if(n)n.textContent=m};
 function localData(){const data={};for(const k of DRIVE_KEYS){const v=load(k);if(v&&v.length)data[k]=v}return data}
@@ -99,14 +98,14 @@ async function driveRequest(url,opts={}){const r=await fetch(url,{...opts,header
 async function findDriveFile(){const q=encodeURIComponent("name='"+DRIVE_FILE_NAME+"' and trashed=false");const r=await driveRequest('https://www.googleapis.com/drive/v3/files?q='+q+'&fields=files(id,name)&pageSize=10');const j=await r.json();return j.files&&j.files.length?j.files[0].id:null}
 async function writeDriveFile(){if(!driveReady||!driveToken||driveSaving)return;driveSaving=true;try{const payload=JSON.stringify(localData());let r;if(driveFileId){r=await driveRequest('https://www.googleapis.com/upload/drive/v3/files/'+driveFileId+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:payload})}else{r=await driveRequest('https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_FILE_NAME,mimeType:'application/json'})});const meta=await r.json();driveFileId=meta.id;r=await driveRequest('https://www.googleapis.com/upload/drive/v3/files/'+driveFileId+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:payload})}cloudStatus('☁ Saved to your shared Google Drive.')}catch(e){cloudStatus('Drive sync paused: '+e.message+' Reconnect to try again.');driveReady=false;driveToken=null}finally{driveSaving=false}}
 function queueDriveSave(){if(!driveReady)return;clearTimeout(driveTimer);driveTimer=setTimeout(writeDriveFile,700)}
-async function connectDrive(){
-  try{
-    if(!window.google?.accounts?.oauth2){cloudStatus('Google sign-in is still loading. Wait a moment and try again.');return}
-    if(!tokenClient){
-      tokenClient=google.accounts.oauth2.initTokenClient({
-        client_id:GOOGLE_CLIENT_ID,
-        scope:'openid email https://www.googleapis.com/auth/drive.file',
-        callback:async(resp)=>{
+// Same-tab (redirect) sign-in: no popup needed.
+function connectDrive(){
+  const state=crypto.randomUUID();
+  sessionStorage.setItem('oauthState',state);
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:location.origin+location.pathname,response_type:'token',scope:'openid email https://www.googleapis.com/auth/drive.file',prompt:'select_account',state}));
+}
+async function onToken(resp){
+
           if(resp.error){cloudStatus('Google sign-in was not completed. Please try again.');return}
           driveToken=resp.access_token;
           try{
@@ -126,18 +125,16 @@ async function connectDrive(){
             if($('page')&&!$('page').hidden){if($('v'))dreams();if($('ph'))list('memories','ml');if($('jar'))jar();if($('wk'))week()}
             $('cloud-connect').textContent='☁ Shared space connected';
           }catch(e){driveReady=false;driveToken=null;cloudStatus(e.message)}
-        },
-        error_callback:(error)=>{
-          console.error('Google sign-in popup error:',error);
-          if(error.type==='popup_failed_to_open')cloudStatus('Google sign-in popup could not open. Check browser popup permissions.');
-          else if(error.type==='popup_closed')cloudStatus('Google sign-in was closed before completion. Please try again.');
-          else cloudStatus('Google sign-in error: '+error.type);
-        }
-      });
-    }
-    cloudStatus('Opening Google sign-in…');
-    tokenClient.requestAccessToken({prompt:'select_account'});
-  }catch(e){console.error('Drive connection error:',e);cloudStatus('Could not connect to Drive: '+e.message)}
+}
+function finishSignIn(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(!h.has('access_token')&&!h.has('error'))return;
+  history.replaceState(null,'',location.pathname);
+  const ok=h.get('state')===sessionStorage.getItem('oauthState');
+  sessionStorage.removeItem('oauthState');
+  if(!ok){cloudStatus('Sign-in could not be verified. Please try again.');return}
+  cloudStatus('Connecting…');
+  onToken({error:h.get('error'),access_token:h.get('access_token')});
 }
 $('cloud-connect').addEventListener('click',connectDrive);
 const d=(s,t)=>'<details><summary>'+s+'</summary><p>'+t+'</p></details>';
@@ -229,4 +226,5 @@ for(let k=0;k<14;k++){g.beginPath();g.arc(W*(.5+.48*Math.sin(t/9+k*2.3)),H*(.5+.
 const q=(t%5)/1.2;if(q<1){g.strokeStyle='#fff';g.beginPath();g.moveTo(W*q,H*.1+q*150);g.lineTo(W*q-60,H*.1+q*150-22);g.stroke()}
 if(!still)requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
+finishSignIn();
 </script></body></html>
