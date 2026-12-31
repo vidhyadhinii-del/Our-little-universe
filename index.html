@@ -17,10 +17,9 @@ button{font:500 15px Outfit,sans-serif;cursor:pointer;border:0;color:var(--ink);
 .o{background:none;animation:in .8s both,bob 4s ease-in-out infinite alternate}
 .o:nth-child(even){translate:0 30px}
 .o svg{display:block;width:108px;height:108px;margin:0 auto 4px;stroke:#2b2147;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 8px 14px #0008)}
-#page{animation:in .35s both}
+#page{animation:open .7s both}
 .p,details,.m{background:var(--card);border-radius:28px 6px;padding:18px;margin:14px 0;animation:in .6s both}
 .a{background:var(--accent);color:var(--bg);border-radius:30px;padding:12px 24px;margin:8px}
-#back{display:inline-block;position:relative;z-index:2;margin:8px auto 14px;min-height:44px}
 input,textarea{width:100%;font:inherit;color:inherit;background:#ffffff14;border:1px solid var(--accent);border-radius:14px;padding:11px;margin:5px 0}
 summary{font:400 21px Gloock,serif;cursor:pointer}
 .m{rotate:-2deg}.m:nth-child(even){rotate:2deg}.m img{width:100%;border-radius:8px}
@@ -29,6 +28,7 @@ summary{font:400 21px Gloock,serif;cursor:pointer}
 .s{position:fixed;pointer-events:none;z-index:9;animation:pop .9s ease-out forwards}
 @keyframes in{from{opacity:0;transform:translateY(40px) scale(.7)}}
 @keyframes bob{to{transform:translateY(-12px)}}
+@keyframes open{from{clip-path:circle(0 at var(--x) var(--y))}to{clip-path:circle(150% at var(--x) var(--y))}}
 @keyframes fall{from{top:-60px}to{top:340px}}
 @keyframes pop{to{transform:translate(var(--dx),var(--dy)) scale(2);opacity:0}}
 [hidden]{display:none!important}
@@ -53,6 +53,8 @@ h1{margin-top:44px}
 .tl b{display:block;font-size:20px}.tl p{margin:2px 0;font-size:16px;line-height:1.4}
 .end{font:400 22px/1.4 Gloock,serif;color:var(--accent);margin:18px 0 0}
 @media(prefers-reduced-motion:reduce){.tl li,.tl svg{animation:none}}
+#cloud-connect{display:block;margin:14px auto 22px;padding:10px 18px;border:1px solid #c3b1f5;border-radius:24px;background:#181b38;color:var(--ink);font:500 14px Outfit,sans-serif}
+#cloud-status{min-height:22px;margin:0 auto 14px;font-size:13px;color:#c3b1f5;text-align:center}
 #page.dream .p{background:linear-gradient(170deg,#1d1a4a,#4a2f6e 55%,#8a4f7d)}
 .sky{width:100%;stroke:#2b2147;stroke-width:3;stroke-linejoin:round;animation:bob 4s ease-in-out infinite alternate}
 .sub{margin:8px 0 14px}
@@ -79,11 +81,65 @@ h1{margin-top:44px}
 <canvas id="c" aria-hidden="true"></canvas>
 <button id="plus" hidden aria-label="Add this week (Vidh only)">+</button>
 <main>
-<div id="home"><h1 id="title">Dhiniiii &amp; Vidh</h1><div id="menu"></div></div>
+<div id="home"><h1 id="title">Dhiniiii &amp; Vidh</h1><button id="cloud-connect" type="button">☁ Connect our shared space</button><p id="cloud-status" role="status">Your memories stay on this device until you connect Drive.</p><div id="menu"></div></div>
 <div id="page" hidden><button class="a" id="back">Back to our universe</button><div class="p"><h2 id="h"></h2><div id="body"></div></div></div>
 </main>
+<script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 const $=i=>document.getElementById(i);
+// Google Drive shared-space connection. Only the public OAuth Client ID belongs here.
+const GOOGLE_CLIENT_ID='791823715066-jtb0epc909a3rq1khdn8tokdrr6hsip5.apps.googleusercontent.com';
+const DRIVE_FILE_NAME='OurLittleUniverseData.json';
+const DRIVE_KEYS=['dreams','memories','picks','reasons','posts'];
+let driveToken=null,driveFileId=null,driveReady=false,driveSaving=false,driveTimer=null,tokenClient=null;
+const memoryData={};
+const cloudStatus=m=>{const n=$('cloud-status');if(n)n.textContent=m};
+function localData(){const data={};for(const k of DRIVE_KEYS){const v=load(k);if(v&&v.length)data[k]=v}return data}
+async function driveRequest(url,opts={}){const r=await fetch(url,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+driveToken}});if(!r.ok)throw new Error('Drive request failed ('+r.status+').');return r}
+async function findDriveFile(){const q=encodeURIComponent("name='"+DRIVE_FILE_NAME+"' and trashed=false");const r=await driveRequest('https://www.googleapis.com/drive/v3/files?q='+q+'&fields=files(id,name)&pageSize=10');const j=await r.json();return j.files&&j.files.length?j.files[0].id:null}
+async function writeDriveFile(){if(!driveReady||!driveToken||driveSaving)return;driveSaving=true;try{const payload=JSON.stringify(localData());let r;if(driveFileId){r=await driveRequest('https://www.googleapis.com/upload/drive/v3/files/'+driveFileId+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:payload})}else{r=await driveRequest('https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:DRIVE_FILE_NAME,mimeType:'application/json'})});const meta=await r.json();driveFileId=meta.id;r=await driveRequest('https://www.googleapis.com/upload/drive/v3/files/'+driveFileId+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:payload})}cloudStatus('☁ Saved to your shared Google Drive.')}catch(e){cloudStatus('Drive sync paused: '+e.message+' Reconnect to try again.');driveReady=false;driveToken=null}finally{driveSaving=false}}
+function queueDriveSave(){if(!driveReady)return;clearTimeout(driveTimer);driveTimer=setTimeout(writeDriveFile,700)}
+async function connectDrive(){
+  try{
+    if(!window.google?.accounts?.oauth2){cloudStatus('Google sign-in is still loading. Wait a moment and try again.');return}
+    if(!tokenClient){
+      tokenClient=google.accounts.oauth2.initTokenClient({
+        client_id:GOOGLE_CLIENT_ID,
+        scope:'openid email https://www.googleapis.com/auth/drive.file',
+        callback:async(resp)=>{
+          if(resp.error){cloudStatus('Google sign-in was not completed. Please try again.');return}
+          driveToken=resp.access_token;
+          try{
+            const u=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+driveToken}});
+            if(!u.ok)throw new Error('Could not verify the Google account.');
+            const user=await u.json();
+            if((user.email||'').toLowerCase()!=='vidhyadhinii@gmail.com'){driveToken=null;throw new Error('Please choose vidhyadhinii@gmail.com so both of you use the same shared space.')}
+            driveFileId=await findDriveFile();
+            if(driveFileId){
+              const fr=await driveRequest('https://www.googleapis.com/drive/v3/files/'+driveFileId+'?alt=media');
+              const data=await fr.json();
+              for(const k of DRIVE_KEYS){if(Object.prototype.hasOwnProperty.call(data,k))localStorage.setItem(k,JSON.stringify(data[k]))}
+              cloudStatus('☁ Connected to the shared space. Your latest Drive memories are loaded.');
+            }else{cloudStatus('☁ Shared space connected. Saving your existing entries to Drive…')}
+            driveReady=true;
+            if(!driveFileId)await writeDriveFile();
+            if($('page')&&!$('page').hidden){if($('v'))dreams();if($('ph'))list('memories','ml');if($('jar'))jar();if($('wk'))week()}
+            $('cloud-connect').textContent='☁ Shared space connected';
+          }catch(e){driveReady=false;driveToken=null;cloudStatus(e.message)}
+        },
+        error_callback:(error)=>{
+          console.error('Google sign-in popup error:',error);
+          if(error.type==='popup_failed_to_open')cloudStatus('Google sign-in popup could not open. Check browser popup permissions.');
+          else if(error.type==='popup_closed')cloudStatus('Google sign-in was closed before completion. Please try again.');
+          else cloudStatus('Google sign-in error: '+error.type);
+        }
+      });
+    }
+    cloudStatus('Opening Google sign-in…');
+    tokenClient.requestAccessToken({prompt:'select_account'});
+  }catch(e){console.error('Drive connection error:',e);cloudStatus('Could not connect to Drive: '+e.message)}
+}
+$('cloud-connect').addEventListener('click',connectDrive);
 const d=(s,t)=>'<details><summary>'+s+'</summary><p>'+t+'</p></details>';
 const letter='Dhiniiii,<br><br>I saw you at my friend’s wedding, and since we started talking in June 2026 you became my safe place.<br><br>You care for me the way my mom does. You choose what is right for me, not only what makes me happy. You never left me in doubt, and you never made me feel small for sharing the worst parts of me.<br><br>Yours, Vidh';
 const S=[
@@ -103,7 +159,7 @@ const icon=i=>`<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${A[i]}" f
 const why=['You care, right to the core.','You do what is right for me.','You never leave me with doubt.','I can tell you anything.'];
 let n=0,timer;
 const load=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch(e){return[]}};
-const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));queueDriveSave();return true}catch(e){return false}};
 const el=(t,x,c)=>{const e=document.createElement(t);e.textContent=x||'';e.className=c||'';return e};
 function burst(x,y){for(let i=0;i<7;i++){const e=el('span',['✨','💗','⭐'][i%3],'s');e.style.cssText=`left:${x}px;top:${y}px;--dx:${Math.random()*140-70}px;--dy:${Math.random()*140-90}px`;document.body.append(e);setTimeout(()=>e.remove(),900)}}
 addEventListener('pointerdown',e=>burst(e.clientX,e.clientY));
@@ -130,7 +186,7 @@ b.onclick=()=>{const l=load('picks');if(l.some(x=>x.day===today))return jar();co
 $('note').hidden=!now;$('note').textContent=now?now.t:'';
 const old=picks.filter(x=>x!==now).reverse();
 $('kept').replaceChildren();if(old.length){const box=el('details');box.append(el('summary','Papers you have opened ('+old.length+')'));old.forEach(x=>box.append(el('p',x.t),el('small',x.day)));$('kept').append(box)}}
-function open(p,e){clearInterval(timer);$('plus').hidden=p[0]!=='This Week'&&p[0]!=='Reasons Jar';$('plus').setAttribute('aria-label',p[0]==='Reasons Jar'?'Add reasons (Vidh only)':'Add this week (Vidh only)');$('page').style.cssText='';$('home').hidden=true;$('page').hidden=false;$('h').textContent=p[0];$('body').innerHTML=p[2];$('page').className=p[0]==='Vision Board'?'dream':'';scrollTo(0,0);
+function open(p,e){clearInterval(timer);$('plus').hidden=p[0]!=='This Week'&&p[0]!=='Reasons Jar';$('plus').setAttribute('aria-label',p[0]==='Reasons Jar'?'Add reasons (Vidh only)':'Add this week (Vidh only)');$('page').style.cssText=`--x:${e.clientX}px;--y:${e.clientY}px`;$('home').hidden=true;$('page').hidden=false;$('h').textContent=p[0];$('body').innerHTML=p[2];$('page').className=p[0]==='Vision Board'?'dream':'';scrollTo(0,0);
 week();
 if($('v')){dreams();$('va').onclick=()=>{const t=$('v').value.trim();if(!t)return;if(save('dreams',[...load('dreams'),{t}])){$('v').value='';$('vm').textContent=''}else $('vm').textContent='Could not save this wish.';dreams()}}
 if($('ph')){list('memories','ml');$('ma').onclick=async()=>{const f=$('ph').files[0],t=$('pl').value.trim();if(!f||!t){$('msg').textContent='Add a photo and a place first.';return}
